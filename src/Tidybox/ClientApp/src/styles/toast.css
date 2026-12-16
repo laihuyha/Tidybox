@@ -1,0 +1,14 @@
+.toast-host { position: fixed; right: 24px; bottom: 24px; z-index: 10; display: block; }
+.toast {
+  display: flex; align-items: center; gap: 12px; max-width: 560px; padding: 8px 8px 8px 14px;
+  border-radius: var(--radius-card); background: var(--ink); color: var(--on-ink); box-shadow: var(--overlay-shadow);
+  animation: enter 180ms var(--ease);
+}
+.toast button.text { flex: none; color: var(--on-ink); }
+.toast :focus-visible { outline-color: var(--on-ink); }
+.toast-close {
+  display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 0; background: none; color: inherit;
+}
+.toast-close:hover:not(:disabled) { background: color-mix(in oklab, var(--on-ink) 14%, transparent); }
+.toast-close .icon { margin: 0; }

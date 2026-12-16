@@ -1,0 +1,23 @@
+.resort-new { margin-bottom: var(--gap); }
+.inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 0 var(--pad); }
+.inline-form .field { margin: 0; }
+.inline-form .field input, .inline-form .field select { width: 100%; }
+.inline-form .check { min-height: var(--control-height); }
+.field-account { flex: 0 1 300px; }
+.field-date { flex: 0 0 172px; }
+.field .date-input { position: relative; display: flex; gap: 6px; color: inherit; font-size: inherit; }
+.date-input input[type='text'] { flex: 1; min-width: 0; }
+.date-input button { flex: none; width: var(--control-height); height: var(--control-height); padding: 0; }
+.date-input button > .icon { margin: 0; }
+.field .date-input .date-picker { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.inline-form .field input { height: var(--control-height); }
+.resort-new .card-hint { margin: 12px 0 16px; }
+.resort-jobs .data td { white-space: nowrap; }
+.row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.job-state { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); vertical-align: middle; }
+.job-state.is-waiting { color: var(--text); font-weight: 600; }
+.data tr.is-open > * { background: var(--raised); }
+.data .detail-row > td { height: auto; padding: 4px var(--pad) 14px 42px; border-top: 0; background: var(--raised); white-space: normal; }
+.detail-row .match-list { max-width: 640px; }
+.detail-row .match-list li:first-child { border-top: 0; }
+.detail-row .check { margin-top: 6px; }

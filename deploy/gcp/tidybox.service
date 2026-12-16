@@ -1,0 +1,26 @@
+[Unit]
+Description=Tidybox
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tidybox
+Group=tidybox
+WorkingDirectory=/opt/tidybox/app
+ExecStart=/opt/tidybox/app/Tidybox
+Environment=HOME=/home/tidybox
+Environment=ASPNETCORE_ENVIRONMENT=Production
+# 1 GB RAM: workstation GC, one claude call at a time, and a longer timeout on the slower CPU.
+Environment=DOTNET_gcServer=0
+Environment=Ai__Concurrency=1
+Environment=Ai__TimeoutSeconds=300
+Restart=always
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/tidybox
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

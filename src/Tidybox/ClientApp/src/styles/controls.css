@@ -1,0 +1,26 @@
+.diag { margin-top: 8px; padding: 12px var(--pad) 20px; border-top: 1px solid var(--rule); }
+.diag summary { padding: 6px 0; cursor: pointer; font-weight: 600; }
+.field { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 12px; }
+.field span { color: var(--muted); font-size: var(--fs-small); }
+select {
+  min-width: 0; max-width: 100%; height: var(--control-height); padding: 0 8px;
+  border: 1px solid var(--control); border-radius: var(--radius-field); background: var(--surface);
+}
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.buttons button { height: auto; min-height: var(--control-height); padding: 6px 12px; border-radius: var(--radius-field); text-align: left; }
+.output {
+  max-height: 320px; margin: 12px 0 0; padding: 12px; overflow: auto;
+  border-radius: var(--radius-card); background: var(--raised);
+  font: 12px / 18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+.stack { display: grid; gap: var(--gap); min-width: 0; }
+.card-hint { margin: 0 0 14px; padding: 0 var(--pad); }
+.tag {
+  display: inline-flex; align-items: center; min-height: 22px; padding: 1px 8px; border-radius: 11px;
+  background: var(--raised); color: var(--muted); font-size: var(--fs-small); font-weight: 500; white-space: nowrap;
+}
+.label-chip {
+  display: inline-flex; align-items: center; min-height: 22px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--raised); color: var(--text); font-size: var(--fs-small); font-weight: 600; overflow-wrap: anywhere;
+}
