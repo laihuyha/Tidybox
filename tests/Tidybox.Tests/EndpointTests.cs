@@ -244,7 +244,7 @@ public sealed class EndpointTests : IDisposable
         var body = await JsonOf(await _app.CreateClient().GetAsync("/api/ai"));
 
         Assert.Equal(
-            ["enabled", "reviewAll", "running", "pausedUntilUtc", "reason", "callsToday", "dailyCalls", "queued", "ready", "needsReview", "applied", "results", "accounts"],
+            ["enabled", "reviewAll", "running", "pausedUntilUtc", "reason", "loginFailed", "callsToday", "dailyCalls", "queued", "ready", "needsReview", "applied", "results", "accounts"],
             Keys(body));
     }
 }

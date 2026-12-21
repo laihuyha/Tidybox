@@ -74,6 +74,7 @@ public static class AiEndpoints
             running = activity.Running,
             pausedUntilUtc = paused ? state.PausedUntilUtc : null,
             reason = paused || !state.Enabled ? state.PauseReason : null,
+            loginFailed = paused && state.PauseReason == AiRunner.NotLoggedIn,
             callsToday = await AiRunner.CallsTodayAsync(db, clock, ct),
             dailyCalls = options.DailyCalls,
             queued = Count(AiJobState.Queued, AiJobState.Running),

@@ -27,6 +27,11 @@ function loginAction(login: ClaudeLogin | null, waiting: boolean): string {
   return login?.loggedIn ? 'Đăng nhập lại' : 'Đăng nhập Claude'
 }
 
+function loginHealthy(login: ClaudeLogin, status: AiStatus): boolean {
+  if (!login.loggedIn || login.method !== 'claude.ai' || status.loginFailed) return false
+  return !login.expiresUtc || new Date(login.expiresUtc).getTime() > Date.now()
+}
+
 type ApplyResult = ApplyOutcome & { failed: { accountId: string; reason: string }[] }
 type Outcome = { ok: boolean; text: string; detail?: string }
 
@@ -234,9 +239,11 @@ export function AiCard({ ai, onChanged }: { ai: AiState; onChanged?: () => unkno
               <span className="ai-email" title={login?.email ?? undefined}>{loginTitle(login, loginError)}</span>
               {login && <span className="ai-login-detail">{loginDetail(login)}</span>}
             </div>
-            <button type="button" className={login && !login.loggedIn ? 'primary' : undefined} disabled={waitingLogin} onClick={openLogin}>
-              {loginAction(login, waitingLogin)}
-            </button>
+            {(waitingLogin || (login ? !loginHealthy(login, status) : loginError !== null)) && (
+              <button type="button" className={login && !login.loggedIn ? 'primary' : undefined} disabled={waitingLogin} onClick={openLogin}>
+                {loginAction(login, waitingLogin)}
+              </button>
+            )}
           </div>
           {waitingLogin && <p className="ai-note" role="status">Cửa sổ đăng nhập đã mở: đăng nhập trên trình duyệt, thẻ này tự cập nhật.</p>}
           {login && loginError && <p className="ai-note" role="alert">{loginError}</p>}

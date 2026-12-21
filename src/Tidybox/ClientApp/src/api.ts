@@ -102,6 +102,7 @@ export type AiStatus = {
   running: boolean
   pausedUntilUtc: string | null
   reason: string | null
+  loginFailed: boolean
   callsToday: number
   dailyCalls: number
   queued: number
