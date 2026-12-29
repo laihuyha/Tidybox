@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { openWith } from './next/choice'
 
 export type IconName = 'alert' | 'clock' | 'check' | 'arrow' | 'inbox' | 'monitor' | 'up' | 'down' | 'plus' | 'pause'
   | 'overview' | 'review' | 'rules' | 'activity' | 'resort' | 'close' | 'theme' | 'calendar'
@@ -120,9 +121,16 @@ export function ThemeMenu({ mode, onMode }: { mode: ThemeMode; onMode: (m: Theme
             </label>
           ))}
         </fieldset>
+        <button type="button" className="text" onClick={() => void tryNextLook()}>Dùng giao diện mới</button>
       </div>
     </>
   )
+}
+
+// Switching reloads the page, so an open rule editor would lose what was typed.
+async function tryNextLook() {
+  if (document.querySelector('.editor') && !(await ask({ title: 'Bỏ luật đang sửa để đổi giao diện?', body: 'Phần chưa lưu sẽ mất.', confirm: 'Đổi giao diện' }))) return
+  openWith(true)
 }
 
 export type Ask = { title: string; body?: string; confirm: string }
