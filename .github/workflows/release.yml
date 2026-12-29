@@ -2,7 +2,9 @@ name: Release
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
+    paths-ignore: ['**.md']
   workflow_dispatch:
     inputs:
       tag:
@@ -12,13 +14,36 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release
+
 jobs:
   release:
     runs-on: windows-latest
-    env:
-      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Push to main: next version from the commit types since the last tag (breaking: major, feat: minor, else patch).
+      - name: Pick version
+        shell: bash
+        env:
+          GIVEN: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*' --exclude "${GIVEN:-none}" 2>/dev/null || echo v0.0.0)
+          range=HEAD; [ "$last" != v0.0.0 ] && range="$last..HEAD"
+          tag="${GIVEN:-$(git tag --points-at HEAD --list 'v*' | head -1)}"
+          if [ -z "$tag" ]; then
+            IFS=. read -r major minor patch <<< "${last#v}"
+            log=$(git log --format='%s%n%b' "$range")
+            if grep -qE '^[a-z]+(\([^)]*\))?!:|^BREAKING CHANGE:' <<< "$log"; then tag="v$((major+1)).0.0"
+            elif grep -qE '^feat(\([^)]*\))?:' <<< "$log"; then tag="v$major.$((minor+1)).0"
+            else tag="v$major.$minor.$((patch+1))"; fi
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          git log --format='- **%s**%n%n%w(0,2,2)%b' "$range" > notes.md
+          echo "$last -> $tag"; cat notes.md
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -50,5 +75,6 @@ jobs:
         with:
           tag_name: ${{ env.TAG }}
           target_commitish: ${{ github.sha }}
+          body_path: notes.md
           generate_release_notes: true
           files: Tidybox-${{ env.TAG }}-win-x64.zip
