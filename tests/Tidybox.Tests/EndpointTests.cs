@@ -244,7 +244,30 @@ public sealed class EndpointTests : IDisposable
         var body = await JsonOf(await _app.CreateClient().GetAsync("/api/ai"));
 
         Assert.Equal(
-            ["enabled", "reviewAll", "running", "pausedUntilUtc", "reason", "loginFailed", "callsToday", "dailyCalls", "queued", "ready", "needsReview", "applied", "results", "accounts"],
+            ["enabled", "reviewAll", "running", "pausedUntilUtc", "reason", "loginFailed", "callsToday", "dailyCalls", "queued", "ready", "needsReview", "applied", "results", "accounts", "providers"],
             Keys(body));
+    }
+
+    [Fact]
+    public async Task AiPriority_IsSaved_AndRefusesUnknownRepeatedOrNoAi()
+    {
+        var browser = _app.Browser();
+
+        foreach (var bad in new[] { Array.Empty<string>(), ["Claude", "Claude"], ["Claude", "Nobody"] })
+            Assert.Equal(HttpStatusCode.BadRequest, (await browser.PostAsJsonAsync("/api/ai/priority", new { names = bad })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await browser.PostAsJsonAsync("/api/ai/priority", new { names = new[] { "Claude" } })).StatusCode);
+
+        await using var db = await _app.Services.GetRequiredService<IDbContextFactory<TidyboxDb>>().CreateDbContextAsync();
+        Assert.Equal("Claude", db.AiStates.Single().Priority);
+    }
+
+    [Fact]
+    public async Task AiProviders_OnlyClaudeIsOnAtFirst_AndAnUnknownOneCannotBeInstalled()
+    {
+        var body = await JsonOf(await _app.CreateClient().GetAsync("/api/ai"));
+
+        Assert.Equal([("Claude", true), ("ChatGPT", false), ("Gemini", false), ("Grok", false)],
+            body.GetProperty("providers").EnumerateArray().Select(p => (p.GetProperty("name").GetString()!, p.GetProperty("on").GetBoolean())));
+        Assert.Equal(HttpStatusCode.NotFound, (await _app.Browser().PostAsync("/api/ai/providers/calc/install", null)).StatusCode);
     }
 }

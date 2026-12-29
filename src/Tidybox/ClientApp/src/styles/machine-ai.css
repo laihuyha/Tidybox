@@ -13,6 +13,12 @@
 .ai-login-who { display: grid; min-width: 0; }
 .ai-login-detail { color: var(--muted); font-size: var(--fs-small); line-height: 18px; }
 .ai-login button { flex: none; }
+.ai-priority { margin-top: 12px; padding: 0 var(--pad); }
+.ai-priority h3 { margin: 0; font-size: inherit; font-weight: 600; }
+.ai-priority p { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-small); line-height: 18px; }
+.ai-priority ol { margin: 4px 0 0; padding: 0; list-style: none; }
+.ai-priority li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.ai-priority .ai-login-who { flex: 1 0 140px; }
 .ai-results { width: calc(100% - 2 * var(--pad)); margin: 12px var(--pad) 0; border-collapse: collapse; }
 .ai-results caption { padding-bottom: 4px; color: var(--muted); font-size: var(--fs-small); text-align: left; }
 .ai-results th, .ai-results td { padding: 6px 0; border-bottom: 1px solid var(--rule); text-align: left; font-weight: 400; }

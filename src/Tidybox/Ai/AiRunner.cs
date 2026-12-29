@@ -13,7 +13,8 @@ public sealed class AiActivity
     public void Exit() => Interlocked.Decrement(ref _running);
 }
 
-public sealed record AiBatch(IReadOnlyList<long> JobIds, string Version);
+// Runner: the AI whose safety check passed for this batch; its mail goes to no other.
+public sealed record AiBatch(IReadOnlyList<long> JobIds, string Version, IClaudeRunner? Runner = null);
 
 public static class AiRunner
 {
@@ -45,20 +46,24 @@ public static class AiRunner
         var calls = await CallsTodayAsync(db, clock, ct) + inFlight;
         if (calls >= options.DailyCalls) return (false, null);
 
-        var version = claude.ExecutablePath is null ? null : await claude.GetVersionAsync(ct);
+        var current = claude.Current;
+        var version = current.ExecutablePath is null ? null : await current.GetVersionAsync(ct);
         if (version is null)
         {
-            Pause(state, now, ShortPause, "Không chạy được claude.exe. Kiểm Ai:ClaudePath ở Máy này.");
+            if (claude.Report(current, AiRunOutcome.GateFailed)) return (true, null);
+            Pause(state, now, ShortPause, current.Name == "Claude"
+                ? "Không chạy được claude.exe. Kiểm Ai:ClaudePath ở Máy này."
+                : $"Không chạy được {current.Tool}. Cài lại ở mục Thứ tự ưu tiên.");
             await db.SaveChangesAsync(ct);
             return (false, null);
         }
         if (version != state.GatePassedVersion)
-            return inFlight > 0 ? (false, null) : (await RunGateAsync(db, claude, state, version, activity, clock, log, ct), null);
+            return inFlight > 0 ? (false, null) : (await RunGateAsync(db, claude, current, state, version, activity, clock, log, ct), null);
 
         var ids = await PickAsync(db, options, calls, now, ct);
         if (ids.Count == 0) return (false, null);
         await db.AiJobs.Where(j => EF.Parameter(ids).Contains(j.Id)).ExecuteUpdateAsync(s => s.SetProperty(j => j.State, AiJobState.Running), ct);
-        return (true, new AiBatch(ids, version));
+        return (true, new AiBatch(ids, version, current));
     }
 
     public static async Task<int> CallsTodayAsync(TidyboxDb db, TimeProvider clock, CancellationToken ct)
@@ -101,32 +106,38 @@ public static class AiRunner
     }
 
     private static async Task<bool> RunGateAsync(
-        TidyboxDb db, IClaudeRunner claude, AiState state, string version, AiActivity activity, TimeProvider clock, ILogger log, CancellationToken ct)
+        TidyboxDb db, IClaudeRunner claude, IClaudeRunner current, AiState state, string version, AiActivity activity, TimeProvider clock, ILogger log,
+        CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        if (SafetyGate.PolicyFound() is { } policy)
+        if (current.PolicyFound() is { } policy)
         {
+            if (claude.Report(current, AiRunOutcome.GateFailed)) return true;
             Disable(state, policy);
             await db.SaveChangesAsync(ct);
             log.LogWarning("AI switched off: {Reason}", policy);
             return true;
         }
 
-        var run = await RunClaudeAsync(claude, ClaudeCli.BuildArgs(claude.Model, SafetyGate.SystemPrompt, null, streamEvents: true), SafetyGate.Prompt, activity, ct);
-        var gate = run.TimedOut ? new GateResult(AiRunOutcome.Timeout, "Kiểm an toàn quá thời gian chờ.") : SafetyGate.Check(run.Stdout);
-        db.AiRuns.Add(new AiRun { StartedAtUtc = now, DurationMs = run.DurationMs, Outcome = gate.Outcome, CliVersion = version, Model = claude.Model });
+        var run = await RunClaudeAsync(current, ClaudeCli.BuildArgs(current.Model, SafetyGate.SystemPrompt, null, streamEvents: true), SafetyGate.Prompt, activity, ct);
+        var gate = run.TimedOut ? new GateResult(AiRunOutcome.Timeout, "Kiểm an toàn quá thời gian chờ.") : current.CheckGate(run);
+        db.AiRuns.Add(new AiRun { StartedAtUtc = now, DurationMs = run.DurationMs, Outcome = gate.Outcome, CliVersion = version, Model = current.Model });
+        var takenOver = claude.Report(current, gate.Outcome);
         switch (gate.Outcome)
         {
             case AiRunOutcome.GatePassed:
                 (state.GatePassedVersion, state.PausedUntilUtc, state.PauseReason) = (version, null, null);
-                log.LogInformation("AI safety check passed for claude {Version}", version);
+                log.LogInformation("AI safety check passed for {Name} {Version}", current.Name, version);
+                break;
+            case var _ when takenOver:
+                log.LogWarning("{Name} did not pass the safety check ({Outcome}): {Reason}", current.Name, gate.Outcome, gate.Reason);
                 break;
             case AiRunOutcome.GateFailed:
                 Disable(state, gate.Reason ?? "Kiểm an toàn không đạt.");
-                log.LogWarning("AI switched off: safety check failed for claude {Version}: {Reason}", version, gate.Reason);
+                log.LogWarning("AI switched off: safety check failed for {Name} {Version}: {Reason}", current.Name, version, gate.Reason);
                 break;
             default:
-                Pause(state, now, gate.Outcome == AiRunOutcome.LimitHit ? LimitPause : ShortPause, ReasonOf(gate.Outcome));
+                Pause(state, now, gate.Outcome == AiRunOutcome.LimitHit ? LimitPause : ShortPause, ReasonOf(gate.Outcome, current.Name));
                 break;
         }
         await db.SaveChangesAsync(CancellationToken.None);
@@ -149,7 +160,8 @@ public static class AiRunner
         TidyboxDb db, IClaudeRunner claude, AiOptions options, IReadOnlyList<string> paymentKeywords, AiBatch batch,
         AiActivity activity, TimeProvider clock, ILogger log, CancellationToken ct, string? model = null)
     {
-        model ??= claude.Model;
+        var runner = batch.Runner ?? claude.Current;
+        model ??= runner.Model;
         var found = await db.AiJobs.Where(j => EF.Parameter(batch.JobIds).Contains(j.Id)).ToDictionaryAsync(j => j.Id, ct);
         // A job goes with its message when the mail is deleted mid-call.
         var jobs = batch.JobIds.Where(found.ContainsKey).Select(id => found[id]).ToList();
@@ -179,7 +191,7 @@ public static class AiRunner
             var chosen = await Examples.ByDomainAsync(db, [.. asked.Select(m => m.FromDomain).OfType<string>().Distinct()], ct);
             var input = Classifier.Input(asked, m => m.FromAddress is { } s ? index.SenderGroups(m.Id, s) : null,
                 m => m.FromDomain is { } d ? chosen.GetValueOrDefault(d) : null);
-            var run = await RunClaudeAsync(claude, args, input, activity, ct);
+            var run = await RunClaudeAsync(runner, args, input, activity, ct);
             result = Classifier.Read(run, asked.Count);
             db.AiRuns.Add(new AiRun
             {
@@ -188,6 +200,7 @@ public static class AiRunner
             // Saved at once: a failure past this point must not hide the call from the daily cap.
             await db.SaveChangesAsync(CancellationToken.None);
         }
+        var takenOver = ask.Count > 0 && claude.Report(runner, result.Outcome);
         var now = clock.GetUtcNow().UtcDateTime;
         var state = await db.AiStates.SingleAsync(s => s.Id == AiState.SingleId, CancellationToken.None);
 
@@ -201,8 +214,8 @@ public static class AiRunner
             case AiRunOutcome.NotLoggedIn or AiRunOutcome.LimitHit:
                 // The plan or the login is at fault, not the mail: nothing counts against the batch.
                 foreach (var (job, _) in ask) job.State = AiJobState.Queued;
-                Pause(state, now, result.Outcome == AiRunOutcome.LimitHit ? LimitPause : ShortPause, ReasonOf(result.Outcome));
-                log.LogWarning("AI paused ({Outcome}): {Text}", result.Outcome, result.Error);
+                if (!takenOver) Pause(state, now, result.Outcome == AiRunOutcome.LimitHit ? LimitPause : ShortPause, ReasonOf(result.Outcome, runner.Name));
+                log.LogWarning("AI {What} ({Outcome}): {Text}", takenOver ? "handed over" : "paused", result.Outcome, result.Error);
                 break;
             default:
                 foreach (var (job, _) in ask) Retry(job, result.Error, now);
@@ -307,12 +320,12 @@ public static class AiRunner
         }
     }
 
-    private static string ReasonOf(AiRunOutcome outcome) => outcome switch
+    private static string ReasonOf(AiRunOutcome outcome, string name) => outcome switch
     {
-        AiRunOutcome.NotLoggedIn => NotLoggedIn,
-        AiRunOutcome.LimitHit => "Gói Claude đã hết hạn mức, Tidybox thử lại sau 1 giờ.",
-        AiRunOutcome.Timeout => "Claude không trả lời kịp, Tidybox thử lại sau 10 phút.",
-        _ => "Claude lỗi, Tidybox thử lại sau 10 phút.",
+        AiRunOutcome.NotLoggedIn => name == "Claude" ? NotLoggedIn : $"{name} chưa đăng nhập: bấm Đăng nhập ở mục Thứ tự ưu tiên.",
+        AiRunOutcome.LimitHit => $"Gói {name} đã hết hạn mức, Tidybox thử lại sau 1 giờ.",
+        AiRunOutcome.Timeout => $"{name} không trả lời kịp, Tidybox thử lại sau 10 phút.",
+        _ => $"{name} lỗi, Tidybox thử lại sau 10 phút.",
     };
 
     private static void Pause(AiState state, DateTime now, TimeSpan span, string reason) =>

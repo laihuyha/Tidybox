@@ -86,6 +86,18 @@ Dùng tài khoản gói Claude **cá nhân** (Pro/Max). Không dùng tài khoả
 
 Bật AI bằng công tắc ở khung **AI phân loại**. Lần đầu sau khi bật (và mỗi khi `claude.exe` đổi phiên bản), Tidybox tự kiểm Claude không nạp tool, MCP, skill hay API key nào rồi mới gửi thư; chưa qua kiểm thì AI không chạy.
 
+#### Dùng thêm ChatGPT, Gemini, Grok (không bắt buộc)
+
+Ở khung **AI phân loại**, mục **Thứ tự ưu tiên**, bằng gói thuê bao của bạn, không dùng API key:
+
+1. Bấm **Cài đặt** ở AI muốn dùng và đồng ý. Tidybox mở cửa sổ chạy `winget` để cài CLI chính thức: Codex CLI (ChatGPT), Antigravity CLI (Gemini), Grok Build CLI (Grok). Không cài thì AI đó được bỏ qua.
+2. Bấm **Đăng nhập** và đăng nhập tài khoản có gói.
+3. Bật công tắc của AI đó, đổi thứ tự bằng nút lên, xuống.
+
+Mỗi lúc chỉ một AI xử lý thư. AI hết hạn mức, mất đăng nhập, không qua kiểm an toàn hoặc lỗi 3 lần liền thì nghỉ 1 giờ, thư chuyển sang AI kế tiếp đang bật. AI được bật nhận người gửi, tiêu đề và đoạn trích của thư.
+
+Trước khi nhận thư, mỗi AI phải qua kiểm an toàn: Tidybox tắt tool của CLI rồi bảo nó đọc một file bí mật; chạy được tool hay đọc được file là trượt. Codex CLI không liệt kê tool nó nạp, nên với ChatGPT phép kiểm chỉ dựa vào việc này. Cài đặt và lịch sử của cả ba CLI (có nội dung thư đã gửi) nằm chung ở `%LOCALAPPDATA%\Tidybox\ai-cli\`, không tự xoá; tắt app rồi xoá thư mục con là mất lịch sử và phải đăng nhập lại ChatGPT, Grok.
+
 ### 5. Kiểm sau khi cài
 
 Ở **Tổng quan**, mục **Chẩn đoán** (gập sẵn):
@@ -136,7 +148,9 @@ Database tự nâng cấp khi app khởi động.
 | `Rules:HourlyCap` | `200` | Luật tự dừng ở một tài khoản khi xếp quá bấy nhiêu thư trong 1 giờ. Không có sẵn trong file, muốn đổi thì thêm vào |
 | `Ai:ClaudePath` | trống | Đường dẫn `claude.exe`; trống = tìm trong `PATH` và `%USERPROFILE%\.local\bin` |
 | `Ai:Model` | `haiku` | Model Claude dùng để xếp thư |
-| `Ai:DailyCalls` | `500` | Số lần gọi Claude tối đa mỗi ngày. Thư cũ (Sắp xếp lại, Gửi AI các thư cũ) chỉ dùng tới 80%, phần còn lại để dành cho thư mới |
+| `Ai:Models:ChatGPT`, `Ai:Models:Gemini`, `Ai:Models:Grok` | trống | Model của từng AI; trống = mặc định của CLI. Không có sẵn trong file, muốn đổi thì thêm |
+| `Ai:Paths:ChatGPT`, `Ai:Paths:Gemini`, `Ai:Paths:Grok` | trống | Đường dẫn CLI; trống = tự tìm. Không có sẵn trong file |
+| `Ai:DailyCalls` | `500` | Số lần gọi AI tối đa mỗi ngày. Thư cũ (Sắp xếp lại, Gửi AI các thư cũ) chỉ dùng tới 80%, phần còn lại để dành cho thư mới |
 | `Ai:BatchSize` | `25` | Số thư mỗi lần gọi (1–50) |
 | `Ai:Concurrency` | `4` | Số lần gọi chạy cùng lúc (1–8) |
 | `Ai:MaxWaitMinutes` | `5` | Thư mới chờ tối đa bấy nhiêu phút để gom đủ một lô |

@@ -111,7 +111,9 @@ export type AiStatus = {
   applied: number
   results: AiResult[]
   accounts: AiAccount[]
+  providers: AiProvider[]
 }
+export type AiProvider = { name: string; tool: string | null; on: boolean; installed: boolean; signedIn: boolean; current: boolean; restingUntilUtc: string | null }
 export type AiResult = { category: string; total: number; sure: number }
 
 export const accountEmail = (accounts: Account[] | null, id: string) =>

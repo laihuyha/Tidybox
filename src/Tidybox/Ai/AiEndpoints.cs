@@ -31,9 +31,22 @@ public static class AiEndpoints
     {
         var api = app.MapGroup("/api/ai").AddEndpointFilter<Tidybox.Logging.UserActionFilter>();
         api.MapGet("/", StatusAsync);
-        api.MapPost("/enable", (IDbContextFactory<TidyboxDb> dbFactory, CancellationToken ct) => SetStateAsync(dbFactory, true, ct));
+        api.MapPost("/enable", (IDbContextFactory<TidyboxDb> dbFactory, FallbackRunner ai, CancellationToken ct) =>
+        {
+            ai.WakeAll();
+            return SetStateAsync(dbFactory, true, ct);
+        });
         api.MapPost("/disable", (IDbContextFactory<TidyboxDb> dbFactory, CancellationToken ct) => SetStateAsync(dbFactory, false, ct));
         api.MapPost("/accounts/{id}", SetAccountAsync);
+        api.MapPost("/priority", SetPriorityAsync);
+        // Only a press of the button the person confirmed gets here: Tidybox never installs anything by itself.
+        api.MapPost("/providers/{name}/install", (string name, IEnumerable<SubscriptionCli> clis) => Open(name, clis, cli => cli.OpenInstall(),
+            "Không mở được cửa sổ cài đặt trên máy này."));
+        api.MapPost("/providers/{name}/login", (string name, IEnumerable<SubscriptionCli> clis, FallbackRunner ai) =>
+        {
+            ai.WakeAll();
+            return Open(name, clis, cli => cli.OpenLogin(), "Không mở được cửa sổ đăng nhập: chưa tìm thấy chương trình.");
+        });
         api.MapPost("/backfill", BackfillAsync);
         api.MapPost("/rerun", RerunAsync);
         api.MapPost("/apply", ApplyAsync);
@@ -52,12 +65,14 @@ public static class AiEndpoints
 
     public sealed record AccountAiInput(bool? Enabled);
 
+    public sealed record PriorityInput(string[]? Names);
+
     public sealed record ApplyInput(double? MinConfidence);
 
     public sealed record RerunInput(string[]? AccountIds);
 
     private static async Task<IResult> StatusAsync(
-        IDbContextFactory<TidyboxDb> dbFactory, AiActivity activity, IConfiguration config, TimeProvider clock, CancellationToken ct)
+        IDbContextFactory<TidyboxDb> dbFactory, AiActivity activity, FallbackRunner ai, IConfiguration config, TimeProvider clock, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var options = AiOptions.FromConfig(config);
@@ -83,6 +98,7 @@ public static class AiEndpoints
             applied = Count(AiJobState.Done),
             results = await ResultsAsync(db, options, RuleOptions.FromConfig(config).PaymentKeywords, ct),
             accounts = accounts.Select(a => new { a.Id, a.Email, aiEnabled = options.IsOn(a) }),
+            providers = ai.Providers(),
         });
     }
 
@@ -161,6 +177,26 @@ public static class AiEndpoints
         (state.Enabled, state.PausedUntilUtc, state.PauseReason) = (enabled, null, null);
         if (enabled) state.GatePassedVersion = null;
         await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static IResult Open(string name, IEnumerable<SubscriptionCli> clis, Func<SubscriptionCli, bool> open, string failure) =>
+        clis.FirstOrDefault(c => c.Name == name) is not { } cli ? Results.NotFound()
+        : open(cli) ? Results.Accepted()
+        : Results.Problem(failure, statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    // The AIs to use, first choice first; the ones left out get no mail. Saved before it takes effect.
+    private static async Task<IResult> SetPriorityAsync(
+        PriorityInput input, IDbContextFactory<TidyboxDb> dbFactory, FallbackRunner ai, CancellationToken ct)
+    {
+        var known = ai.Providers().Select(p => p.Name).ToHashSet();
+        if (input.Names is not { Length: > 0 } names || names.Distinct().Count() != names.Length || !names.All(known.Contains))
+            return Results.Problem("Danh sách AI không hợp lệ: cần ít nhất một AI, mỗi AI một lần.", statusCode: StatusCodes.Status400BadRequest);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var state = await db.AiStates.SingleAsync(s => s.Id == AiState.SingleId, ct);
+        state.Priority = string.Join(',', names);
+        await db.SaveChangesAsync(ct);
+        ai.SetOrder(names);
         return Results.NoContent();
     }
 

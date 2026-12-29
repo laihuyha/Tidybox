@@ -31,12 +31,16 @@ builder.Services
     .AddSingleton<AccountLocks>()
     .AddSingleton<SyncHealth>()
     .AddSingleton<ClaudeCli>()
-    .AddSingleton<IClaudeRunner>(sp => new LoggingClaudeRunner(
-        sp.GetRequiredService<ClaudeCli>(), sp.GetRequiredService<ILogger<LoggingClaudeRunner>>()))
+    .AddSingleton(sp => new FallbackRunner(
+        [.. sp.GetServices<SubscriptionCli>().Prepend<IClaudeRunner>(sp.GetRequiredService<ClaudeCli>())
+            .Select(r => new LoggingClaudeRunner(r, sp.GetRequiredService<ILogger<LoggingClaudeRunner>>()))],
+        sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<FallbackRunner>>()))
+    .AddSingleton<IClaudeRunner>(sp => sp.GetRequiredService<FallbackRunner>())
     .AddSingleton<AiActivity>()
     .AddHostedService<HistoryPoller>()
     .AddHostedService<ResortWorker>()
     .AddHostedService<AiWorker>();
+foreach (var spec in CliSpec.All) builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<SubscriptionCli>(sp, spec));
 builder.Services.AddDbContextFactory<TidyboxDb>(o =>
     o.UseSqlite(new SqliteConnectionStringBuilder { DataSource = paths.Database }.ToString()));
 var dataProtection = builder.Services.AddDataProtection()
@@ -53,6 +57,9 @@ await using (var db = await app.Services.GetRequiredService<IDbContextFactory<Ti
     await db.Database.MigrateAsync();
     await Seeds.LoadOnceAsync(db, Seeds.DefaultPath, CancellationToken.None);
     await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
+    var priority = (await db.AiStates.AsNoTracking().SingleAsync(s => s.Id == AiState.SingleId)).Priority;
+    if (!app.Services.GetRequiredService<FallbackRunner>().SetOrder(priority?.Split(',') ?? ["Claude"]))
+        app.Services.GetRequiredService<FallbackRunner>().SetOrder(["Claude"]);
 }
 await app.Services.GetRequiredService<SqliteDataStore>().DeleteAbandonedPendingAsync();
 

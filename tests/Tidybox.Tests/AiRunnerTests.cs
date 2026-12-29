@@ -9,6 +9,7 @@ namespace Tidybox.Tests;
 
 internal sealed class FakeClaude : IClaudeRunner
 {
+    public string Name { get; init; } = "Claude";
     public string? ExecutablePath { get; set; } = "claude.exe";
     public string Model => "haiku";
     public string? Version { get; set; } = "2.1.339";

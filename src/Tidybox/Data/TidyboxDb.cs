@@ -274,4 +274,6 @@ public sealed class AiState
     public DateTime? PausedUntilUtc { get; set; }
     public string? PauseReason { get; set; }
     public string? GatePassedVersion { get; set; }
+    // Names of the AIs in use, first choice first, comma separated; null = Claude alone.
+    public string? Priority { get; set; }
 }

@@ -5,6 +5,11 @@ public sealed class LoggingClaudeRunner(IClaudeRunner inner, ILogger<LoggingClau
 {
     public string? ExecutablePath => inner.ExecutablePath;
     public string Model => inner.Model;
+    public string Name => inner.Name;
+    public string? Tool => inner.Tool;
+    public bool SignedIn => inner.SignedIn;
+    public string? PolicyFound() => inner.PolicyFound();
+    public GateResult CheckGate(ClaudeRunResult run) => inner.CheckGate(run);
 
     public async Task<ClaudeRunResult> RunAsync(IReadOnlyList<string> args, string stdin, CancellationToken ct)
     {
@@ -13,13 +18,13 @@ public sealed class LoggingClaudeRunner(IClaudeRunner inner, ILogger<LoggingClau
         {
             var result = await inner.RunAsync(args, stdin, ct);
             log.Log(result.ExitCode == 0 && !result.TimedOut ? LogLevel.Information : LogLevel.Warning,
-                "Claude {Kind} ({Model}) exit {ExitCode}, timed out {TimedOut}, in {ElapsedMs} ms: {InputChars} chars in, {OutputChars} chars out",
-                kind, inner.Model, result.ExitCode, result.TimedOut, result.DurationMs, stdin.Length, result.Stdout.Length);
+                "{Name} {Kind} ({Model}) exit {ExitCode}, timed out {TimedOut}, in {ElapsedMs} ms: {InputChars} chars in, {OutputChars} chars out",
+                inner.Name, kind, inner.Model, result.ExitCode, result.TimedOut, result.DurationMs, stdin.Length, result.Stdout.Length);
             return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            log.LogWarning("Claude {Kind} ({Model}) failed: {Error}", kind, inner.Model, ex.GetType().Name);
+            log.LogWarning("{Name} {Kind} ({Model}) failed: {Error}", inner.Name, kind, inner.Model, ex.GetType().Name);
             throw;
         }
     }

@@ -54,6 +54,9 @@ public static class ReviewEndpoints
     {
         var model = input?.Model is { Length: > 0 } asked ? asked : Models[0];
         if (!Models.Contains(model)) return Bad("Model không hợp lệ.");
+        // The models are Claude's: another AI standing in for it cannot run them.
+        var runner = claude.Current;
+        if (runner is not { Name: "Claude" }) return Conflict($"{runner.Name} đang xử lý thay Claude, thử lại khi Claude chạy lại.");
         if (Interlocked.CompareExchange(ref _secondOpinionRunning, 1, 0) != 0) return Conflict("Đang chấm lại, chờ lượt này xong.");
         var started = false;
         try
@@ -72,7 +75,7 @@ public static class ReviewEndpoints
 
             var claimed = await AiRunner.ClaimForSecondOpinionAsync(db, ids, ct);
             var batches = claimed.Chunk(options.BatchSize).ToList();
-            var run = new SecondOpinionRun(batches, model, version!, options, RuleOptions.FromConfig(config).PaymentKeywords);
+            var run = new SecondOpinionRun(batches, model, version!, options, RuleOptions.FromConfig(config).PaymentKeywords, runner);
             started = true;
             _ = Task.Run(() => RunSecondOpinionAsync(run, dbFactory, claude, activity, clock, loggers.CreateLogger(typeof(AiRunner)), life.ApplicationStopping),
                 CancellationToken.None);
@@ -84,7 +87,8 @@ public static class ReviewEndpoints
         }
     }
 
-    private sealed record SecondOpinionRun(List<long[]> Batches, string Model, string Version, AiOptions Options, IReadOnlyList<string> PaymentKeywords);
+    private sealed record SecondOpinionRun(List<long[]> Batches, string Model, string Version, AiOptions Options, IReadOnlyList<string> PaymentKeywords,
+        IClaudeRunner Runner);
 
     private static async Task RunSecondOpinionAsync(
         SecondOpinionRun run, IDbContextFactory<TidyboxDb> dbFactory, IClaudeRunner claude, AiActivity activity, TimeProvider clock, ILogger log,
@@ -107,7 +111,7 @@ public static class ReviewEndpoints
                 }
                 try
                 {
-                    await AiRunner.ClassifyAsync(db, claude, run.Options, run.PaymentKeywords, new AiBatch(batch, run.Version), activity, clock, log, token, run.Model);
+                    await AiRunner.ClassifyAsync(db, claude, run.Options, run.PaymentKeywords, new AiBatch(batch, run.Version, run.Runner), activity, clock, log, token, run.Model);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

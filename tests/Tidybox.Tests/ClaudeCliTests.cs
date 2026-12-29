@@ -125,7 +125,7 @@ public sealed class ClaudeCliTests : IDisposable
         return new ClaudeCli(AppPaths.FromConfig(config), config, new IdleLifetime(), TimeProvider.System, NullLogger<ClaudeCli>.Instance);
     }
 
-    private sealed class IdleLifetime : IHostApplicationLifetime
+    internal sealed class IdleLifetime : IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;
         public CancellationToken ApplicationStopping => CancellationToken.None;

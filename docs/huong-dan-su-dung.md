@@ -7,7 +7,7 @@ Cài đặt và cấu hình: xem [README](../README.md). Tài liệu này nói c
 - Chỉ thêm, gỡ nhãn `Hub/...`, đánh dấu đã đọc hoặc quan trọng khi luật yêu cầu. **Không xoá thư**, không lưu trữ (archive), không gửi thư.
 - Mọi lần ghi lớn vào Gmail (gắn nhãn hàng loạt, áp luật sau Chạy thử, áp một lượt Sắp xếp lại, xếp một người gửi, xoá nhãn trống) đều hỏi lại kèm số thư.
 - Thao tác của luật và AI được ghi ở **Nhật ký** và hoàn tác được trong 7 ngày.
-- Dữ liệu nằm trên máy bạn. AI chạy qua gói Claude cá nhân, chỉ nhận người gửi, tiêu đề và đoạn trích ngắn của thư.
+- Dữ liệu nằm trên máy bạn. AI chạy qua gói Claude cá nhân (hoặc AI khác bạn bật), chỉ nhận người gửi, tiêu đề và đoạn trích ngắn của thư.
 
 ### Nhóm và nhãn
 
@@ -47,6 +47,8 @@ Màn mở đầu, trả lời câu "hôm nay có gì cần làm".
 **Bảng tài khoản**: đồng bộ lần cuối, số thư chưa đọc, số thư chờ duyệt, công tắc AI từng tài khoản, nút **Mở Gmail**. Dòng **Cộng** ở cuối.
 
 **AI phân loại**: công tắc bật/tắt AI, tài khoản Claude đang dùng và nút **Đăng nhập Claude**, số lần gọi hôm nay so với hạn mức, số thư đang chờ gửi, số thư đã gắn nhãn.
+
+**Thứ tự ưu tiên** (trong khung AI phân loại): bật tắt và đổi thứ tự Claude, ChatGPT, Gemini, Grok. Mỗi lúc một AI xử lý thư, AI lỗi thì thư chuyển sang AI kế tiếp đang bật. AI chưa có trên máy thì bấm **Cài đặt**, đồng ý, rồi bấm **Đăng nhập** bằng tài khoản có gói của bạn; không cài thì AI đó được bỏ qua. **Ý kiến thứ hai** ở màn Duyệt chỉ chạy khi Claude là AI đang dùng.
 
 - **Gửi AI các thư cũ**: đưa thư đã lưu mà AI chưa xếp vào hàng chờ.
 - **Gắn nhãn N thư chắc chắn**: gắn nhãn cho các thư AI chắc chắn mà chưa gắn. Hỏi lại trước khi ghi; giữ trang mở tới khi xong.

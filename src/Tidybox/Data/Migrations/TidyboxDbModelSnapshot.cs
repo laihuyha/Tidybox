@@ -224,6 +224,9 @@ namespace Tidybox.Data.Migrations
                     b.Property<DateTime?>("PausedUntilUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Priority")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("ReviewAll")
                         .HasColumnType("INTEGER");
 

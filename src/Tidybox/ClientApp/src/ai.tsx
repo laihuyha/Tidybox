@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { failureReason, type AiAccount, type AiStatus, type ApplyOutcome } from './api'
+import { failureReason, type AiAccount, type AiProvider, type AiStatus, type ApplyOutcome } from './api'
 import { client, type ClaudeLogin } from './client'
 import { usePolling } from './polling'
 import { ask, count, Icon } from './ui'
@@ -61,8 +61,78 @@ async function readLogin(): Promise<ClaudeLogin> {
 function stateText(status: AiStatus): string {
   if (!status.enabled) return status.reason ? 'Đã tắt vì kiểm an toàn không đạt' : 'Đang tắt'
   if (status.pausedUntilUtc) return `Tạm dừng tới ${hourMinute.format(new Date(status.pausedUntilUtc))}`
-  if (status.running) return 'Đang gửi thư cho Claude'
+  if (status.running) return `Đang gửi thư cho ${status.providers.find(p => p.current)?.name ?? 'AI'}`
   return status.queued > 0 ? 'Đang gom thư để gửi' : 'Đang rảnh'
+}
+
+function providerState(p: AiProvider): string {
+  if (!p.installed) return `Cần cài ${p.tool ?? 'Claude Code'} để dùng`
+  if (!p.signedIn) return 'Chưa đăng nhập'
+  if (!p.on) return 'Đang tắt, không nhận thư'
+  if (p.restingUntilUtc) return `Bị lỗi, thử lại lúc ${hourMinute.format(new Date(p.restingUntilUtc))}`
+  return p.current ? 'Đang dùng' : 'Dự phòng'
+}
+
+// The AIs in use come first, in their order; one switched on goes to the end of them.
+function AiPriority({ providers, busy, onChange }: { providers: AiProvider[]; busy: boolean; onChange: (names: string[]) => void }) {
+  const names = providers.filter(p => p.on).map(p => p.name)
+  const [note, setNote] = useState<string | null>(null)
+
+  async function open(request: () => Promise<unknown>, opened: string) {
+    try {
+      await request()
+      setNote(opened)
+    } catch (err) {
+      setNote(`Chưa mở được cửa sổ (${failureReason(err)}).`)
+    }
+  }
+
+  async function install(p: AiProvider) {
+    const go = await ask({
+      title: `Cài ${p.tool} để dùng ${p.name}?`,
+      body: `Tidybox mở một cửa sổ chạy winget để tải và cài ${p.tool} bản chính thức. Không cài thì ${p.name} được bỏ qua, các AI khác vẫn chạy.`,
+      confirm: `Cài ${p.tool}`,
+    })
+    if (go) await open(() => client.ai.installProvider(p.name), `Cửa sổ cài ${p.tool} đã mở. Cài xong, dòng ${p.name} tự cập nhật để bạn đăng nhập.`)
+  }
+
+  function move(index: number, by: number) {
+    const next = [...names]
+    next.splice(index + by, 0, ...next.splice(index, 1))
+    onChange(next)
+  }
+  return (
+    <div className="ai-priority">
+      <h3 id="ai-priority-title">Thứ tự ưu tiên</h3>
+      <p>Mỗi lúc một AI xử lý thư, AI trên cùng trước. AI bị lỗi thì thư chuyển sang AI kế tiếp đang bật.</p>
+      <ol aria-labelledby="ai-priority-title">
+        {providers.map((p, i) => (
+          <li key={p.name}>
+            <span className="ai-login-who">{p.name}<span className="ai-login-detail">{providerState(p)}</span></span>
+            {p.tool && !p.installed && <button type="button" onClick={() => install(p)}>Cài đặt<span className="sr-only"> {p.tool}</span></button>}
+            {p.tool && p.installed && (!p.signedIn || p.restingUntilUtc) && (
+              <button type="button" onClick={() => open(() => client.ai.loginProvider(p.name), `Cửa sổ đăng nhập ${p.name} đã mở: đăng nhập bằng tài khoản có gói của bạn.`)}>
+                Đăng nhập<span className="sr-only"> {p.name}</span>
+              </button>
+            )}
+            <button type="button" className="icon-btn" onClick={() => move(i, -1)} disabled={busy || !p.on || i === 0}>
+              <Icon name="up" /><span className="sr-only">Đưa {p.name} lên trên</span>
+            </button>
+            <button type="button" className="icon-btn" onClick={() => move(i, 1)} disabled={busy || !p.on || i === names.length - 1}>
+              <Icon name="down" /><span className="sr-only">Đưa {p.name} xuống dưới</span>
+            </button>
+            <label className="switch" title={p.on ? 'Đang dùng' : 'Không dùng'}>
+              <input type="checkbox" role="switch" checked={p.on} disabled={busy || (p.on ? names.length === 1 : !p.installed)}
+                onChange={() => onChange(p.on ? names.filter(n => n !== p.name) : [...names, p.name])} />
+              <span className="sr-only">Dùng {p.name}</span>
+            </label>
+          </li>
+        ))}
+      </ol>
+      {note && <p role="status">{note}</p>}
+      <p>AI được bật sẽ nhận người gửi, tiêu đề và đoạn trích của thư đang chờ phân loại.</p>
+    </div>
+  )
 }
 
 const sureTotal = (status: AiStatus) => status.results.reduce((sum, r) => sum + r.sure, 0)
@@ -247,6 +317,9 @@ export function AiCard({ ai, onChanged }: { ai: AiState; onChanged?: () => unkno
           </div>
           {waitingLogin && <p className="ai-note" role="status">Cửa sổ đăng nhập đã mở: đăng nhập trên trình duyệt, thẻ này tự cập nhật.</p>}
           {login && loginError && <p className="ai-note" role="alert">{loginError}</p>}
+          {status.providers.length > 1 && (
+            <AiPriority providers={status.providers} busy={busy} onChange={names => change(() => client.ai.setPriority(names))} />
+          )}
           <dl className="kv">
             <div><dt>Hôm nay</dt><dd className="num">{count.format(status.callsToday)}/{count.format(status.dailyCalls)} lần gọi</dd></div>
             <div><dt>Đang chờ gửi</dt><dd className="num">{count.format(status.queued)} thư</dd></div>
